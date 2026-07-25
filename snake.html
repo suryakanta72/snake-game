@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Snake Game</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: #1e1e2f;
+    font-family: 'Segoe UI', Arial, sans-serif;
+    color: #fff;
+  }
+  h1 {
+    margin-bottom: 10px;
+    letter-spacing: 2px;
+  }
+  #scoreboard {
+    display: flex;
+    gap: 30px;
+    margin-bottom: 12px;
+    font-size: 18px;
+  }
+  #gameCanvas {
+    background: #0f0f1a;
+    border: 4px solid #4caf50;
+    border-radius: 8px;
+    box-shadow: 0 0 20px rgba(76, 175, 80, 0.4);
+  }
+  #message {
+    margin-top: 15px;
+    font-size: 16px;
+    color: #ccc;
+    min-height: 24px;
+    text-align: center;
+  }
+  #restartBtn {
+    margin-top: 10px;
+    padding: 8px 20px;
+    font-size: 15px;
+    background: #4caf50;
+    border: none;
+    border-radius: 5px;
+    color: white;
+    cursor: pointer;
+    display: none;
+  }
+  #restartBtn:hover {
+    background: #43a047;
+  }
+</style>
+</head>
+<body>
+
+  <h1>🐍 Snake Game</h1>
+  <div id="scoreboard">
+    <div>Score: <span id="score">0</span></div>
+    <div>High Score: <span id="highScore">0</span></div>
+  </div>
+
+  <canvas id="gameCanvas" width="400" height="400"></canvas>
+
+  <div id="message">Use arrow keys or WASD to move. Press Space to pause.</div>
+  <button id="restartBtn">Restart</button>
+
+<script>
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const scoreEl = document.getElementById('score');
+  const highScoreEl = document.getElementById('highScore');
+  const messageEl = document.getElementById('message');
+  const restartBtn = document.getElementById('restartBtn');
+
+  const gridSize = 20;
+  const tileCount = canvas.width / gridSize;
+
+  let snake, direction, nextDirection, food, score, highScore, gameSpeed, gameLoop, isPaused, isGameOver;
+
+  highScore = parseInt(localStorage.getItem('snakeHighScore') || '0', 10);
+  // Note: localStorage may not persist in this environment; fallback handled gracefully.
+  try {
+    highScoreEl.textContent = highScore;
+  } catch (e) {}
+
+  function initGame() {
+    snake = [
+      { x: 10, y: 10 },
+      { x: 9, y: 10 },
+      { x: 8, y: 10 }
+    ];
+    direction = { x: 1, y: 0 };
+    nextDirection = { x: 1, y: 0 };
+    score = 0;
+    isPaused = false;
+    isGameOver = false;
+    gameSpeed = 120;
+    scoreEl.textContent = score;
+    messageEl.textContent = "Use arrow keys or WASD to move. Press Space to pause.";
+    restartBtn.style.display = 'none';
+    placeFood();
+    if (gameLoop) clearInterval(gameLoop);
+    gameLoop = setInterval(tick, gameSpeed);
+  }
+
+  function placeFood() {
+    let valid = false;
+    while (!valid) {
+      food = {
+        x: Math.floor(Math.random() * tileCount),
+        y: Math.floor(Math.random() * tileCount)
+      };
+      valid = !snake.some(seg => seg.x === food.x && seg.y === food.y);
+    }
+  }
+
+  function tick() {
+    if (isPaused || isGameOver) return;
+
+    direction = nextDirection;
+    const head = { x: snake[0].x + direction.x, y: snake[0].y + direction.y };
+
+    // Wall collision
+    if (head.x < 0 || head.x >= tileCount || head.y < 0 || head.y >= tileCount) {
+      return endGame();
+    }
+
+    // Self collision
+    if (snake.some(seg => seg.x === head.x && seg.y === head.y)) {
+      return endGame();
+    }
+
+    snake.unshift(head);
+
+    // Food collision
+    if (head.x === food.x && head.y === food.y) {
+      score += 10;
+      scoreEl.textContent = score;
+      placeFood();
+      // Slightly speed up every few points
+      if (gameSpeed > 60 && score % 50 === 0) {
+        gameSpeed -= 10;
+        clearInterval(gameLoop);
+        gameLoop = setInterval(tick, gameSpeed);
+      }
+    } else {
+      snake.pop();
+    }
+
+    draw();
+  }
+
+  function draw() {
+    // Background
+    ctx.fillStyle = '#0f0f1a';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Grid (subtle)
+    ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+    for (let i = 0; i <= tileCount; i++) {
+      ctx.beginPath();
+      ctx.moveTo(i * gridSize, 0);
+      ctx.lineTo(i * gridSize, canvas.height);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, i * gridSize);
+      ctx.lineTo(canvas.width, i * gridSize);
+      ctx.stroke();
+    }
+
+    // Food
+    ctx.fillStyle = '#ff5252';
+    ctx.beginPath();
+    ctx.arc(
+      food.x * gridSize + gridSize / 2,
+      food.y * gridSize + gridSize / 2,
+      gridSize / 2 - 2,
+      0, Math.PI * 2
+    );
+    ctx.fill();
+
+    // Snake
+    snake.forEach((seg, i) => {
+      ctx.fillStyle = i === 0 ? '#8bc34a' : '#4caf50';
+      ctx.fillRect(
+        seg.x * gridSize + 1,
+        seg.y * gridSize + 1,
+        gridSize - 2,
+        gridSize - 2
+      );
+    });
+  }
+
+  function endGame() {
+    isGameOver = true;
+    clearInterval(gameLoop);
+    if (score > highScore) {
+      highScore = score;
+      try { localStorage.setItem('snakeHighScore', highScore); } catch (e) {}
+      highScoreEl.textContent = highScore;
+    }
+    messageEl.textContent = `Game Over! Final Score: ${score}`;
+    restartBtn.style.display = 'inline-block';
+  }
+
+  function togglePause() {
+    if (isGameOver) return;
+    isPaused = !isPaused;
+    messageEl.textContent = isPaused ? "Paused. Press Space to resume." : "Use arrow keys or WASD to move. Press Space to pause.";
+  }
+
+  document.addEventListener('keydown', (e) => {
+    const key = e.key.toLowerCase();
+
+    if (key === ' ') {
+      e.preventDefault();
+      togglePause();
+      return;
+    }
+
+    if (isPaused || isGameOver) return;
+
+    switch (key) {
+      case 'arrowup':
+      case 'w':
+        if (direction.y === 0) nextDirection = { x: 0, y: -1 };
+        break;
+      case 'arrowdown':
+      case 's':
+        if (direction.y === 0) nextDirection = { x: 0, y: 1 };
+        break;
+      case 'arrowleft':
+      case 'a':
+        if (direction.x === 0) nextDirection = { x: -1, y: 0 };
+        break;
+      case 'arrowright':
+      case 'd':
+        if (direction.x === 0) nextDirection = { x: 1, y: 0 };
+        break;
+    }
+  });
+
+  restartBtn.addEventListener('click', initGame);
+
+  initGame();
+  draw();
+</script>
+
+</body>
+</html>
